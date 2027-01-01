@@ -155,7 +155,10 @@ const PAGES = {
 async function copy(text, btn) {
   try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; } catch { btn.textContent = 'Copy failed: select the text'; }
 }
-const card = t => h('a', { class: 'card', href: '#/tool/' + t.id }, h('h3', {}, t.name), h('p', {}, t.desc));
+const card = t => h('a', { class: 'card', href: '#/tool/' + t.id },
+  h('div', { class: 'card-top' }, h('span', { class: 'card-hub' }, t.hub), h('span', { class: 'card-arrow', 'aria-hidden': 'true' }, '↗')),
+  h('h3', {}, t.name),
+  h('p', {}, t.desc));
 const grid = (items, empty) => items.length ? h('div', { class: 'grid' }, items.map(card)) : h('p', {}, empty);
 const byIds = ids => ids.map(id => tools.find(t => t.id === id)).filter(Boolean);
 
@@ -163,8 +166,25 @@ function home() {
   const results = h('div', { 'aria-live': 'polite' });
   const show = q => results.replaceChildren(grid(tools.filter(t => `${t.name} ${t.desc} ${t.hub}`.toLowerCase().includes(q.toLowerCase().trim())), 'No tools match. Try "date" or "resume".'));
   show('');
-  main.append(h('h1', {}, 'One Platform. Unlimited Possibilities.'), h('input', { class: 'search', type: 'search', placeholder: 'Search all tools', 'aria-label': 'Search all tools', oninput: e => show(e.target.value) }),
-    h('h2', {}, 'Featured'), grid(byIds(['calc', 'resume', 'quiz', 'budget'])), h('h2', {}, 'All tools'), results);
+  const hero = h('section', { class: 'hero' },
+    h('div', { class: 'hero-copy' },
+      h('p', { class: 'eyebrow' }, 'Everyday tools, thoughtfully organized'),
+      h('h1', {}, 'One place for the things you do every day.'),
+      h('p', { class: 'hero-subtitle' }, 'Study, plan, create, calculate and get things done—without downloads or sign-ups.')),
+    h('div', { class: 'hero-art', 'aria-hidden': 'true' },
+      h('span', { class: 'orb orb-one' }),
+      h('span', { class: 'orb orb-two' }),
+      h('div', { class: 'hero-stat' }, h('strong', {}, String(tools.length)), h('span', {}, 'free tools'))));
+  const searchWrap = h('div', { class: 'search-wrap' },
+    h('span', { class: 'search-icon', 'aria-hidden': 'true' }, '⌕'),
+    h('input', { class: 'search', type: 'search', placeholder: 'Search tools, topics or categories', 'aria-label': 'Search all tools', oninput: e => show(e.target.value) }));
+  const hubs = h('div', { class: 'hub-pills', 'aria-label': 'Browse categories' },
+    ...HUBS.map(name => h('a', { href: '#/hub/' + name }, name)));
+  main.append(hero, searchWrap, hubs,
+    h('div', { class: 'section-heading' }, h('div', {}, h('p', { class: 'section-kicker' }, 'Start here'), h('h2', {}, 'Popular tools')), h('span', { class: 'tool-count' }, '4 handpicked')),
+    grid(byIds(['calc', 'resume', 'quiz', 'budget'])),
+    h('div', { class: 'section-heading all-heading' }, h('div', {}, h('p', { class: 'section-kicker' }, 'Explore the hub'), h('h2', {}, 'All tools')), h('span', { class: 'tool-count' }, String(tools.length) + ' tools')),
+    results);
 }
 function dashboard() {
   const name = h('input', { value: store.get('name', ''), maxlength: 40 });
