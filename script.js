@@ -178,9 +178,35 @@ function home() {
   const searchWrap = h('div', { class: 'search-wrap' },
     h('span', { class: 'search-icon', 'aria-hidden': 'true' }, '⌕'),
     h('input', { class: 'search', type: 'search', placeholder: 'Search tools, topics or categories', 'aria-label': 'Search all tools', oninput: e => show(e.target.value) }));
-  const hubs = h('div', { class: 'hub-pills', 'aria-label': 'Browse categories' },
-    ...HUBS.map(name => h('a', { href: '#/hub/' + name }, name)));
-  main.append(hero, searchWrap, hubs,
+  const spaces = [
+    ['Student', '✎', 'For students', 'Study smarter', 'Study aids, notes and tools to help make learning a little easier.'],
+    ['Family', '⌂', 'For families', 'Make home life easier', 'Keep household plans, budgets and everyday reminders together.'],
+    ['Career', '↗', 'For your career', 'Take your next step', 'Build a resume, practise interviews and explore career resources.'],
+    ['Creator', '✳', 'For creators', 'Bring ideas to life', 'Plan content, shape a color palette and create with confidence.']
+  ];
+  const audienceCards = h('div', { class: 'audience-grid' }, spaces.map(([hub, icon, label, title, desc]) => {
+    const count = tools.filter(t => t.hub === hub).length;
+    return h('a', { class: 'audience-card', href: '#/hub/' + hub },
+      h('div', { class: 'audience-card-top' },
+        h('span', { class: 'audience-icon', 'aria-hidden': 'true' }, icon),
+        h('span', { class: 'audience-arrow', 'aria-hidden': 'true' }, '↗')),
+      h('span', { class: 'audience-label' }, label),
+      h('h3', {}, title),
+      h('p', {}, desc),
+      h('span', { class: 'audience-count' }, `${count} tools to explore`));
+  }));
+  const otherHubs = HUBS.filter(name => !spaces.some(([hub]) => hub === name));
+  const moreSpaces = h('div', { class: 'more-spaces' },
+    h('span', { class: 'more-spaces-label' }, 'Also explore'),
+    h('div', { class: 'hub-pills', 'aria-label': 'More categories' },
+      ...otherHubs.map(name => h('a', { href: '#/hub/' + name }, name))));
+  main.append(hero, searchWrap,
+    h('section', { class: 'audience-section', 'aria-labelledby': 'audience-title' },
+      h('div', { class: 'section-heading audience-heading' },
+        h('div', {}, h('p', { class: 'section-kicker' }, 'Made for your day'), h('h2', { id: 'audience-title' }, 'Where would you like to start?')),
+        h('span', { class: 'tool-count' }, 'Choose your space')),
+      audienceCards),
+    moreSpaces,
     h('div', { class: 'section-heading' }, h('div', {}, h('p', { class: 'section-kicker' }, 'Start here'), h('h2', {}, 'Popular tools')), h('span', { class: 'tool-count' }, '4 handpicked')),
     grid(byIds(['calc', 'resume', 'quiz', 'budget'])),
     h('div', { class: 'section-heading all-heading' }, h('div', {}, h('p', { class: 'section-kicker' }, 'Explore the hub'), h('h2', {}, 'All tools')), h('span', { class: 'tool-count' }, String(tools.length) + ' tools')),
