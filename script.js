@@ -15,13 +15,20 @@ function h(tag, props = {}, ...kids) {
 }
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const lines = t => t.split('\n').map(s => s.trim()).filter(Boolean);
-const num = v => { need(v !== '' && isFinite(v), 'Enter a number.'); return +v; };
-const day = v => new Date(v + 'T00:00');
-const addMonths = (d, n) => {
-  const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
-  return new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last));
+const num = v => {
+  const value = Number(v);
+  need(v !== '' && Number.isFinite(value), 'Enter a valid number.');
+  return value;
 };
-const F = (key, label, type = 'text', def = '') => ({ key, label, type, def });
+const day = v => {
+  const [year, month, date] = v.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, date));
+};
+const addMonths = (d, n) => {
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, Math.min(d.getUTCDate(), last)));
+};
+const F = (key, label, type = 'text', def = '', required = true) => ({ key, label, type, def, required });
 
 function calc(src) {
   const t = src.toLowerCase().match(/\d*\.?\d+|[a-z]+|\S/g) || [];
@@ -70,6 +77,13 @@ add('Student', 'quiz', 'Quiz generator', 'Turn your notes into a quiz', [F('t', 
 list('Student', 'notes', 'Notes organizer', 'Save notes by subject', 'Subject: your note');
 list('Student', 'timetable', 'Timetable', 'Plan your study week', 'Monday 17:00, Maths');
 info('Student', 'guides', 'Subject guides', 'How to study common subjects', 'Maths: solve problems without looking at the answer, then check.\nScience: explain each process in your own words and draw it.\nLanguages: recall words daily and speak aloud.\nHistory: build timelines and link causes to effects.');
+add('Student', 'grade', 'Score percentage calculator', 'Calculate a percentage without assuming a country-specific grading scale', [F('e', 'Points earned', 'number'), F('p', 'Total possible points', 'number')], v => {
+  const earned = num(v.e), possible = num(v.p);
+  need(possible > 0, 'Total possible points must be greater than zero.');
+  need(earned >= 0 && earned <= possible, 'Points earned must be between zero and the total possible.');
+  const percent = new Intl.NumberFormat(navigator.language, { maximumFractionDigits: 2 }).format(earned / possible * 100);
+  return `${percent}%`;
+}, 'Calculate score');
 
 add('Career', 'resume', 'Resume builder', 'Make a plain, readable resume', [F('n', 'Full name'), F('c', 'Email and phone'), F('s', 'Summary', 'textarea'), F('x', 'Experience', 'textarea'), F('e', 'Education', 'textarea'), F('k', 'Skills')], v =>
   `${v.n}\n${v.c}\n\nSUMMARY\n${v.s}\n\nEXPERIENCE\n${v.x}\n\nEDUCATION\n${v.e}\n\nSKILLS\n${v.k}`, 'Build resume');
@@ -79,13 +93,18 @@ info('Career', 'jobs', 'Job resources', 'Government job portals', 'Official port
 
 add('Daily', 'calc', 'Scientific calculator', 'Arithmetic, powers, trig (degrees), logs', [F('x', 'Expression, e.g. 2*(3+4) or sqrt(16)')], v => String(calc(v.x)), 'Calculate');
 add('Daily', 'age', 'Age calculator', 'Years, months and days', [F('d', 'Date of birth', 'date')], v => {
-  const a = day(v.d), now = new Date(); now.setHours(0, 0, 0, 0);
+  const a = day(v.d), today = new Date();
+  const now = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
   need(a <= now, 'Choose a past date.');
-  let m = (now.getFullYear() - a.getFullYear()) * 12 + now.getMonth() - a.getMonth();
+  let m = (now.getUTCFullYear() - a.getUTCFullYear()) * 12 + now.getUTCMonth() - a.getUTCMonth();
   if (addMonths(a, m) > now) m--;
   return `${Math.floor(m / 12)} years, ${m % 12} months, ${Math.round((now - addMonths(a, m)) / 864e5)} days`;
 });
-add('Daily', 'dates', 'Date calculator', 'Days between two dates', [F('a', 'Start', 'date'), F('b', 'End', 'date')], v => `${Math.round((day(v.b) - day(v.a)) / 864e5)} days`);
+add('Daily', 'dates', 'Date calculator', 'Days between two dates', [F('a', 'Start', 'date'), F('b', 'End', 'date')], v => {
+  const a = day(v.a), b = day(v.b);
+  need(Number.isFinite(a.getTime()) && Number.isFinite(b.getTime()), 'Choose two valid dates.');
+  return `${Math.round(Math.abs(b - a) / 864e5)} days`;
+});
 add('Daily', 'text', 'Text tools', 'Count words or change case', [F('t', 'Text', 'textarea'), F('m', 'Action', ['Count', 'UPPERCASE', 'lowercase', 'Remove extra spaces'])], v =>
   v.m === 'Count' ? `${v.t.trim().split(/\s+/).length} words, ${v.t.length} characters` : v.m === 'UPPERCASE' ? v.t.toUpperCase() : v.m === 'lowercase' ? v.t.toLowerCase() : v.t.trim().replace(/[ \t]+/g, ' '));
 const script = src => new Promise((ok, no) => {
@@ -114,20 +133,27 @@ add('Daily', 'pdf', 'Merge PDFs', 'Combine files on your device', [F('f', 'Choos
 info('Knowledge', 'safety', 'Digital safety', 'Protect your accounts', 'Use a unique password for each account, with a password manager.\nTurn on two-step verification.\nNever share one-time codes.\nCheck the web address before signing in.', [['Report cybercrime (India)', 'https://cybercrime.gov.in']]);
 info('Knowledge', 'science', 'Science and technology', 'Short explainers', 'The scientific method: ask, predict, test, and revise.\nThe internet: data travels in packets across connected networks.\nEncryption: data is scrambled so only holders of the right key can read it.\nGeneral knowledge tip: confirm claims with two independent, reliable sources.');
 
-add('AI', 'summary', 'Summarizer (on-device, not AI)', 'Picks key sentences from your text', [F('t', 'Text', 'textarea')], v => {
+add('AI', 'summary', 'On-device text summarizer', 'Selects key sentences in your browser; it does not use an AI service.', [F('t', 'Text', 'textarea')], v => {
   const s = v.t.match(/[^.!?]+[.!?]*/g);
   const words = x => x.toLowerCase().match(/\p{L}{4,}/gu) || [];
-  const freq = {}; words(v.t).forEach(w => freq[w] = (freq[w] || 0) + 1);
+  const freq = Object.create(null); words(v.t).forEach(w => freq[w] = (freq[w] || 0) + 1);
   const score = x => words(x).reduce((a, w) => a + freq[w], 0) / (words(x).length || 1);
   const top = [...s].sort((a, b) => score(b) - score(a)).slice(0, 3);
   return s.filter(x => top.includes(x)).join(' ').trim();
 }, 'Summarize');
-add('AI', 'prompt', 'AI prompt builder', 'Study, writing, translation, ideas. Live AI needs an API key and backend.', [F('m', 'Help with', ['Study', 'Writing', 'Translation', 'Brainstorming']), F('t', 'Your topic or text (name the target language for translation)', 'textarea')], v =>
+add('AI', 'prompt', 'AI prompt builder', 'Creates a prompt to use with an AI service you choose; it does not generate an AI response.', [F('m', 'Help with', ['Study', 'Writing', 'Translation', 'Brainstorming']), F('t', 'Your topic or text (name the target language for translation)', 'textarea')], v =>
   ({ Study: 'Explain step by step, then quiz me on:', Writing: 'Improve clarity and keep my voice:', Translation: 'Translate accurately and note any ambiguity:', Brainstorming: 'Give ten varied ideas for:' })[v.m] + '\n\n' + v.t, 'Build prompt');
 
-add('Family', 'budget', 'Budget planner', 'Income minus expenses', [F('i', 'Income', 'number'), F('x', 'Expenses, one "name, amount" per line', 'textarea')], v => {
-  const total = lines(v.x).reduce((s, l) => s + num(l.split(',').pop().trim()), 0);
-  return `Expenses: ${total.toFixed(2)}\nLeft over: ${(num(v.i) - total).toFixed(2)}`;
+add('Family', 'budget', 'Budget planner', 'Income minus expenses, shown in your chosen currency', [F('i', 'Income', 'number'), F('x', 'Expenses, one "name, amount" per line', 'textarea', '', false), F('c', 'Currency', ['USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD', 'JPY', 'CNY', 'CHF', 'BRL', 'MXN', 'SGD', 'NZD', 'ZAR', 'KRW'])], v => {
+  const income = num(v.i);
+  need(income >= 0, 'Income cannot be negative.');
+  const total = lines(v.x).reduce((sum, line) => {
+    const amount = num(line.split(',').pop().trim());
+    need(amount >= 0, 'Enter each expense as a non-negative amount.');
+    return sum + amount;
+  }, 0);
+  const money = value => new Intl.NumberFormat(navigator.language, { style: 'currency', currency: v.c }).format(value);
+  return `Expenses: ${money(total)}\nLeft over: ${money(income - total)}`;
 });
 list('Family', 'household', 'Household planner and checklists', 'Tick off chores and shopping', 'Buy rice');
 list('Family', 'reminders', 'Reminders list', 'A saved list; it does not send alerts', '5 June: pay water bill');
@@ -148,19 +174,30 @@ list('Community', 'board', 'Discussion board (private demo)', 'Posts stay on thi
 info('Government', 'gov', 'Official public services', 'Portals and eligibility basics', 'Eligibility often depends on age, residence, income and documents. Rules change, so confirm them on the official page. This site is not a government service.', [['India', 'https://www.india.gov.in'], ['United States', 'https://www.usa.gov'], ['United Kingdom', 'https://www.gov.uk'], ['Canada', 'https://www.canada.ca'], ['European Union', 'https://european-union.europa.eu']]);
 
 const PAGES = {
-  about: 'EVERYONE HUB is a free set of everyday tools that run in your browser.',
-  privacy: 'There are no accounts, ads or analytics. What you save stays in this browser; clear it from the dashboard. Google Fonts, cdnjs (QR and PDF tools) and your host receive ordinary requests such as your IP address.',
-  terms: 'Tools are provided as is, without warranty. Check important results. This is general information, not legal, financial or career advice.'
+  about: 'EVERYONE HUB brings practical tools and clear resources together for everyday life. Explore study, career, family, creator and daily tools from one simple place.\n\nMost features run in your browser without an account. Your lists and preferences stay on this device. Some optional tools load their processing library from cdnjs only when you use them.',
+  privacy: 'There are no accounts, ads or analytics. Lists, favorites, display name and theme are saved in this browser; use “Delete my data” on the dashboard to clear saved EVERYONE HUB data. Your saved data is not synced to other devices.\n\nThe site host receives ordinary connection information. QR and PDF tools load libraries from cdnjs when you generate a code or merge files. Do not enter sensitive personal information into tools or community demos.',
+  terms: 'EVERYONE HUB tools are provided as-is for general information and convenience. Check important results against an authoritative source. The content is not legal, financial, medical, educational or career advice, and is not affiliated with a government service.\n\nYou are responsible for files and information you choose to process. Community content is stored only in this browser and is not publicly shared.'
 };
 async function copy(text, btn) {
-  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; } catch { btn.textContent = 'Copy failed: select the text'; }
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = 'Copied';
+    return true;
+  } catch {
+    btn.textContent = 'Copy failed: select the text';
+    return false;
+  }
 }
 const card = t => h('a', { class: 'card', href: '#/tool/' + t.id },
   h('div', { class: 'card-top' }, h('span', { class: 'card-hub' }, t.hub), h('span', { class: 'card-arrow', 'aria-hidden': 'true' }, '↗')),
   h('h3', {}, t.name),
   h('p', {}, t.desc));
 const grid = (items, empty) => items.length ? h('div', { class: 'grid' }, items.map(card)) : h('p', {}, empty);
-const byIds = ids => ids.map(id => tools.find(t => t.id === id)).filter(Boolean);
+const byIds = ids => Array.isArray(ids) ? ids.map(id => tools.find(t => t.id === id)).filter(Boolean) : [];
+const savedIds = key => {
+  const ids = store.get(key, []);
+  return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [];
+};
 
 function home() {
   const results = h('div', { 'aria-live': 'polite' });
@@ -213,10 +250,12 @@ function home() {
     results);
 }
 function dashboard() {
-  const name = h('input', { value: store.get('name', ''), maxlength: 40 });
-  main.append(h('h1', {}, store.get('name', '') ? `Welcome, ${store.get('name', '')}` : 'Your dashboard'),
-    h('h2', {}, 'Favorites'), grid(byIds(store.get('fav', [])), 'Open a tool and choose "Add to favorites".'),
-    h('h2', {}, 'Recent'), grid(byIds(store.get('recent', [])), 'Tools you open appear here.'),
+  const storedName = store.get('name', '');
+  const displayName = typeof storedName === 'string' ? storedName.slice(0, 40) : '';
+  const name = h('input', { value: displayName, maxlength: 40, autocomplete: 'nickname' });
+  main.append(h('h1', {}, displayName ? `Welcome, ${displayName}` : 'Your dashboard'),
+    h('h2', {}, 'Favorites'), grid(byIds(savedIds('fav')), 'Open a tool and choose "Add to favorites".'),
+    h('h2', {}, 'Recent'), grid(byIds(savedIds('recent')), 'Tools you open appear here.'),
     h('div', { class: 'panel' }, h('label', {}, 'Display name', name),
       h('div', { class: 'row' }, h('button', { onclick: () => { store.set('name', name.value.trim()); route(); } }, 'Save name'),
         h('button', { onclick: () => { if (confirm('Delete everything saved on this device?')) { Object.keys(localStorage).filter(k => k.startsWith('eh_')).forEach(k => localStorage.removeItem(k)); location.reload(); } } }, 'Delete my data'))));
@@ -224,15 +263,20 @@ function dashboard() {
 function listTool(t) {
   const board = t.id === 'board';
   const input = h('input', { maxlength: 300, placeholder: t.hint, 'aria-label': 'New entry', required: '' });
-  const ul = h('div', {});
+  const ul = h('div', { role: 'list', 'aria-live': 'polite' });
   let last = 0;
   const msg = h('p', { class: 'error', role: 'alert' });
+  const itemsFor = () => {
+    const items = store.get(t.id, []);
+    return Array.isArray(items) ? items.filter(x => x && typeof x === 'object' && typeof x.text === 'string') : [];
+  };
   const save = items => { store.set(t.id, items); draw(); };
   function draw() {
-    const blocked = store.get('blocked', []);
-    const items = store.get(t.id, []);
+    const savedBlocked = store.get('blocked', []);
+    const blocked = Array.isArray(savedBlocked) ? savedBlocked.filter(x => typeof x === 'string') : [];
+    const items = itemsFor();
     const shown = items.map((x, i) => [x, i]).filter(([x]) => !board || (!x.hidden && !blocked.includes(x.text.split(':')[0])));
-    ul.replaceChildren(...shown.map(([x, i]) => h('div', { class: 'panel row' },
+    ul.replaceChildren(...shown.map(([x, i]) => h('div', { class: 'panel row', role: 'listitem' },
       h('span', { style: x.done ? 'text-decoration:line-through;flex:1' : 'flex:1' }, x.text),
       board ? [h('button', { onclick: () => { items[i].hidden = true; save(items); } }, 'Report and hide'),
         h('button', { onclick: () => { store.set('blocked', [...blocked, x.text.split(':')[0]]); draw(); } }, 'Block author')]
@@ -247,7 +291,7 @@ function listTool(t) {
     msg.textContent = !text ? 'Write something first.' : board && Date.now() - last < 5000 ? 'Wait a few seconds before posting again.' : '';
     if (msg.textContent) return;
     last = Date.now(); input.value = '';
-    save([...store.get(t.id, []), { text }]);
+    save([...itemsFor(), { text }]);
   } }, input, h('button', { class: 'primary' }, 'Add'), msg), ul);
   draw();
 }
@@ -263,7 +307,7 @@ function formTool(t) {
     if (f.def) el.value = f.def;
     if (f.type === 'file') { el.accept = 'application/pdf'; el.multiple = true; }
     if (f.type === 'number') el.step = 'any';
-    el.required = true;
+    el.required = f.required;
     inputs[f.key] = el;
     return h('label', {}, f.label, el);
   });
@@ -272,7 +316,7 @@ function formTool(t) {
     const v = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.type === 'file' ? el.files : el.value.trim()]));
     btn.disabled = true; out.textContent = 'Working…';
     try {
-      need(Object.values(v).every(x => x.length), 'Fill in every field.');
+      need(Object.entries(v).every(([key, value]) => !inputs[key].required || value.length > 0), 'Fill in every required field.');
       const r = await t.run(v);
       out.replaceChildren(r);
       if (typeof r === 'string') out.append(h('div', { class: 'row' },
@@ -283,11 +327,11 @@ function formTool(t) {
   } }, fields, btn, out));
 }
 function toolPage(t) {
-  store.set('recent', [t.id, ...store.get('recent', []).filter(x => x !== t.id)].slice(0, 6));
-  const isFav = () => store.get('fav', []).includes(t.id);
+  store.set('recent', [t.id, ...savedIds('recent').filter(x => x !== t.id)].slice(0, 6));
+  const isFav = () => savedIds('fav').includes(t.id);
   const label = () => isFav() ? 'Remove from favorites' : 'Add to favorites';
   main.append(h('h1', {}, t.name), h('p', {}, t.desc), h('p', {}, h('button', { onclick: e => {
-    store.set('fav', isFav() ? store.get('fav', []).filter(x => x !== t.id) : [...store.get('fav', []), t.id]);
+    store.set('fav', isFav() ? savedIds('fav').filter(x => x !== t.id) : [...savedIds('fav'), t.id]);
     e.target.textContent = label();
   } }, label())));
   if (t.list) listTool(t);
@@ -297,11 +341,25 @@ function toolPage(t) {
 function contact() {
   const text = h('textarea', { maxlength: 2000, required: '', minlength: 10 });
   const status = h('p', { role: 'status' });
-  main.append(h('h1', {}, 'Contact and feedback'), h('form', { class: 'panel', onsubmit: e => {
-    e.preventDefault();
-    if (CONFIG.contactEmail) { location.href = `mailto:${CONFIG.contactEmail}?subject=EVERYONE%20HUB%20feedback&body=${encodeURIComponent(text.value)}`; status.textContent = 'Opening your email app.'; }
-    else { copy(text.value, status); status.textContent = 'No contact address is set up yet, so nothing was sent.'; }
-  } }, h('label', {}, 'Your message', text), h('button', { class: 'primary' }, CONFIG.contactEmail ? 'Open email' : 'Copy message'), status));
+  const submit = h('button', { class: 'primary' }, CONFIG.contactEmail ? 'Open email' : 'Copy message');
+  main.append(h('h1', {}, 'Contact and feedback'),
+    h('p', { class: 'muted' }, CONFIG.contactEmail ? 'Share feedback by email. Your message opens in your email app.' : 'Feedback email is not configured. The message will be copied on this device, not sent.'),
+    h('form', { class: 'panel', onsubmit: async e => {
+      e.preventDefault();
+      const message = text.value.trim();
+      if (message.length < 10) {
+        status.textContent = 'Please write at least 10 non-whitespace characters.';
+        text.focus();
+        return;
+      }
+      if (CONFIG.contactEmail) {
+        location.href = `mailto:${CONFIG.contactEmail}?subject=EVERYONE%20HUB%20feedback&body=${encodeURIComponent(message)}`;
+        status.textContent = 'Opening your email app.';
+      } else {
+        const copied = await copy(message, submit);
+        status.textContent = copied ? 'Message copied. It has not been sent.' : 'Could not copy automatically. Select your message and copy it manually.';
+      }
+    } }, h('label', {}, 'Your message', text), submit, status));
 }
 const HUBS = [...new Set(tools.map(t => t.hub))];
 $('#nav').append(h('a', { href: '#/' }, 'Home'), ...HUBS.map(n => h('a', { href: '#/hub/' + n }, n)), h('a', { href: '#/dashboard' }, 'Dashboard'));
@@ -314,17 +372,48 @@ function route() {
   else if (page === 'hub' && HUBS.includes(id)) main.append(h('h1', {}, id + ' Hub'), grid(tools.filter(x => x.hub === id)));
   else if (page === 'tool' && t) toolPage(t);
   else if (id === 'contact') contact();
-  else if (page === 'page' && Object.hasOwn(PAGES, id)) main.append(h('h1', {}, id[0].toUpperCase() + id.slice(1)), h('p', { class: 'panel' }, PAGES[id]));
+  else if (page === 'page' && Object.hasOwn(PAGES, id)) main.append(h('h1', {}, id[0].toUpperCase() + id.slice(1)), h('p', { class: 'panel out' }, PAGES[id]));
   else main.append(h('h1', {}, 'Page not found'), h('a', { href: '#/' }, 'Go to home'));
-  $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
+  const heading = main.querySelector('h1')?.textContent || 'Everyone Hub';
+  const title = page ? `${heading} | Everyone Hub` : 'Everyone Hub — Useful tools for everyday life';
+  const description = !page
+    ? 'Practical browser-based tools for students, families, careers, creators and everyday tasks. No account required.'
+    : page === 'tool' && t
+      ? t.desc
+      : page === 'hub'
+        ? `Explore useful ${id.toLowerCase()} tools and resources in Everyone Hub.`
+        : page === 'page' && PAGES[id]
+          ? PAGES[id].split('\n')[0]
+          : `Explore ${heading.toLowerCase()} in Everyone Hub.`;
+  document.title = title;
+  $('meta[name="description"]').setAttribute('content', description.slice(0, 160));
+  $('meta[property="og:title"]').setAttribute('content', title);
+  $('meta[property="og:description"]').setAttribute('content', description.slice(0, 160));
+  const activeHub = t?.hub || (page === 'hub' ? id : '');
+  const activeHref = page === 'dashboard' ? '#/dashboard' : activeHub ? '#/hub/' + activeHub : !page ? '#/' : '';
+  $('#nav').querySelectorAll('a').forEach(link => {
+    if (link.getAttribute('href') === activeHref) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  $('#nav').classList.remove('open');
+  $('#menu').setAttribute('aria-expanded', 'false');
+  $('#menu').textContent = 'Menu';
   scrollTo(0, 0);
 }
 function theme(name) {
   document.documentElement.dataset.theme = name;
   $('#theme').textContent = name === 'dark' ? 'Light mode' : 'Dark mode';
+  $('meta[name="theme-color"]').setAttribute('content', name === 'dark' ? '#07101f' : '#f4f6fb');
 }
 $('#theme').onclick = () => { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; store.set('theme', n); theme(n); };
-$('#menu').onclick = e => e.target.setAttribute('aria-expanded', $('#nav').classList.toggle('open'));
-theme(store.get('theme', 'dark'));
+$('#menu').onclick = e => {
+  const open = $('#nav').classList.toggle('open');
+  e.currentTarget.setAttribute('aria-expanded', String(open));
+  e.currentTarget.textContent = open ? 'Close menu' : 'Menu';
+};
+$('.skip').addEventListener('click', e => { e.preventDefault(); main.focus(); });
+const savedTheme = store.get('theme', 'dark');
+theme(savedTheme === 'light' ? 'light' : 'dark');
+$('[data-current-year]').textContent = String(new Date().getFullYear());
 addEventListener('hashchange', route);
 route();

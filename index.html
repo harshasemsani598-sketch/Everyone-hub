@@ -3,17 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="EVERYONE HUB: free tools for students, families, job seekers, creators and small businesses.">
-<meta name="theme-color" content="#07111f">
+<meta name="description" content="Practical browser-based tools for students, families, careers, creators and everyday tasks. No account required.">
+<meta name="theme-color" content="#07101f">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' mailto:">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Everyone Hub — Useful tools for everyday life">
+<meta property="og:description" content="Practical browser-based tools for students, families, careers, creators and everyday tasks.">
+<meta name="twitter:card" content="summary">
 <title>Everyone Hub — Useful tools for everyday life</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307111f'/%3E%3Ccircle cx='32' cy='32' r='14' fill='%2378d7c2'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307101f'/%3E%3Ccircle cx='32' cy='32' r='14' fill='%2378a8ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="skip" href="#main" onclick="event.preventDefault();main.focus()">Skip to content</a>
+<a class="skip" href="#main">Skip to content</a>
 <header>
   <a class="logo" href="#/">EVERYONE HUB</a>
   <button id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
@@ -21,7 +24,24 @@
   <button id="theme">Light mode</button>
 </header>
 <main id="main" tabindex="-1"></main>
-<footer><a href="#/page/about">About</a><a href="#/page/contact">Contact and feedback</a><a href="#/page/privacy">Privacy</a><a href="#/page/terms">Terms</a></footer>
+  <footer>
+    <div class="footer-main">
+      <div class="footer-brand">
+        <a class="logo" href="#/">EVERYONE HUB</a>
+        <p>Useful tools for study, work and everyday life.</p>
+      </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="#/page/about">About</a>
+        <a href="#/page/contact">Contact and feedback</a>
+        <a href="#/page/privacy">Privacy</a>
+        <a href="#/page/terms">Terms</a>
+      </nav>
+    </div>
+    <div class="footer-bottom">
+      <span>© <span data-current-year></span> EVERYONE HUB</span>
+      <span>Most tools work in your browser. Your lists stay on this device.</span>
+    </div>
+  </footer>
 <noscript>EVERYONE HUB needs JavaScript.</noscript>
 <script src="script.js"></script>
 </body>
