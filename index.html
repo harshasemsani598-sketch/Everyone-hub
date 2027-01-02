@@ -6,7 +6,7 @@
 <meta name="description" content="Practical browser-based tools for students, families, careers, creators and everyday tasks. No account required.">
 <meta name="theme-color" content="#07101f">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' mailto:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://*.firebaseapp.com https://*.web.app; object-src 'none'; base-uri 'self'; form-action 'self' mailto:">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Everyone Hub — Useful tools for everyday life">
 <meta property="og:description" content="Practical browser-based tools for students, families, careers, creators and everyday tasks.">
@@ -43,6 +43,7 @@
     </div>
   </footer>
 <noscript>EVERYONE HUB needs JavaScript.</noscript>
+<script src="firebase-config.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

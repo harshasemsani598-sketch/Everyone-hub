@@ -175,9 +175,190 @@ info('Government', 'gov', 'Official public services', 'Portals and eligibility b
 
 const PAGES = {
   about: 'EVERYONE HUB brings practical tools and clear resources together for everyday life. Explore study, career, family, creator and daily tools from one simple place.\n\nMost features run in your browser without an account. Your lists and preferences stay on this device. Some optional tools load their processing library from cdnjs only when you use them.',
-  privacy: 'There are no accounts, ads or analytics. Lists, favorites, display name and theme are saved in this browser; use “Delete my data” on the dashboard to clear saved EVERYONE HUB data. Your saved data is not synced to other devices.\n\nThe site host receives ordinary connection information. QR and PDF tools load libraries from cdnjs when you generate a code or merge files. Do not enter sensitive personal information into tools or community demos.',
+  privacy: 'There are no ads or analytics. If email sign-in is configured, Firebase Authentication processes your email and password and keeps the login session. Tool lists, favorites, display name and theme remain in this browser and are not synced to your account; use “Delete my data” on the dashboard to clear them.\n\nThe site host receives ordinary connection information. Firebase Authentication handles account and password-reset requests. QR and PDF tools load libraries from cdnjs only when used. Do not enter sensitive personal information into local tools or community demos.',
   terms: 'EVERYONE HUB tools are provided as-is for general information and convenience. Check important results against an authoritative source. The content is not legal, financial, medical, educational or career advice, and is not affiliated with a government service.\n\nYou are responsible for files and information you choose to process. Community content is stored only in this browser and is not publicly shared.'
 };
+const FIREBASE_VERSION = '11.10.0';
+let firebaseAuth = null;
+let firebaseSdkPromise = null;
+let authUser = null;
+
+function firebaseConfig() {
+  const config = window.EH_FIREBASE_CONFIG;
+  const fields = ['apiKey', 'authDomain', 'projectId', 'appId'];
+  return config && fields.every(key => typeof config[key] === 'string' &&
+    config[key].trim() && !config[key].startsWith('YOUR_')) ? config : null;
+}
+async function getFirebaseAuth() {
+  if (firebaseAuth) return firebaseAuth;
+  const config = firebaseConfig();
+  need(config, 'Email sign-in is not configured. Add your Firebase Web App settings to firebase-config.js.');
+  if (!firebaseSdkPromise) {
+    firebaseSdkPromise = Promise.all([
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js`),
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-auth.js`)
+    ]).then(([appSdk, authSdk]) => {
+      const app = appSdk.initializeApp(config);
+      firebaseAuth = authSdk.getAuth(app);
+      authSdk.onAuthStateChanged(firebaseAuth, user => {
+        authUser = user;
+        updateAccountLink();
+        if (location.hash === '#/account') renderAccountView();
+      });
+      return { auth: firebaseAuth, ...authSdk };
+    }).catch(error => {
+      firebaseSdkPromise = null;
+      throw error;
+    });
+  }
+  return firebaseSdkPromise;
+}
+function updateAccountLink() {
+  const link = $('.account-nav-link');
+  if (link) link.textContent = authUser ? 'Account' : 'Email sign in';
+}
+function firebaseError(error) {
+  if (error?.message?.startsWith('Email sign-in is not configured.')) return error.message;
+  const messages = {
+    'auth/email-already-in-use': 'An account already uses this email. Try signing in instead.',
+    'auth/invalid-email': 'Enter a valid email address.',
+    'auth/invalid-credential': 'The email or password is incorrect.',
+    'auth/user-disabled': 'This account has been disabled. Contact the site administrator.',
+    'auth/weak-password': 'Choose a stronger password with at least 8 characters.',
+    'auth/too-many-requests': 'Too many attempts. Wait a little and try again.',
+    'auth/network-request-failed': 'Could not reach the sign-in service. Check your connection.',
+    'auth/operation-not-allowed': 'Email/password sign-in is disabled in the Firebase project.',
+    'auth/invalid-api-key': 'Firebase configuration is invalid. Check firebase-config.js.',
+    'auth/unauthorized-domain': 'This website domain is not authorized in Firebase Authentication settings.'
+  };
+  const code = typeof error?.code === 'string' ? error.code : '';
+  return messages[code] || (code ? `Email sign-in failed (${code}).` : 'Email sign-in failed. Try again.');
+}
+function accountStatus(message, kind = '') {
+  const status = $('.account-action-status') || $('.account-status');
+  if (!status) return;
+  status.className = `account-status${kind ? ' ' + kind : ''}`;
+  status.textContent = message;
+}
+function renderAccountView() {
+  const panel = $('.account-panel');
+  if (!panel) return;
+  panel.replaceChildren();
+  if (authUser) {
+    const verification = authUser.emailVerified
+      ? h('p', { class: 'account-status', role: 'status' }, 'Your email is verified.')
+      : h('p', { class: 'account-status', role: 'status' }, 'Please verify your email address to help protect your account.');
+    const controls = [h('button', { type: 'button', onclick: async e => {
+      e.currentTarget.disabled = true;
+      try {
+        const sdk = await getFirebaseAuth();
+        await sdk.sendEmailVerification(authUser);
+        accountStatus('Verification email sent. Check your inbox and spam folder.', 'success');
+      } catch (error) {
+        accountStatus(firebaseError(error), 'error');
+      } finally {
+        e.currentTarget.disabled = false;
+      }
+    } }, 'Resend verification email')];
+    if (authUser.emailVerified) controls.length = 0;
+    controls.push(h('button', { type: 'button', onclick: async e => {
+      e.currentTarget.disabled = true;
+      try {
+        const sdk = await getFirebaseAuth();
+        await sdk.signOut(sdk.auth);
+        accountStatus('You are signed out.', 'success');
+      } catch (error) {
+        accountStatus(firebaseError(error), 'error');
+        e.currentTarget.disabled = false;
+      }
+    } }, 'Sign out'));
+    panel.append(h('h2', {}, 'You are signed in'), h('p', { class: 'account-user' }, authUser.email || 'Email account'), verification,
+      h('div', { class: 'account-actions' }, controls), h('p', { class: 'account-action-status', role: 'status' }));
+    return;
+  }
+
+  let mode = 'signin';
+  let emailValue = '';
+  const draw = () => {
+    panel.replaceChildren();
+    const heading = mode === 'signup' ? 'Create your email account' : mode === 'reset' ? 'Reset your password' : 'Sign in with email';
+    const email = h('input', { type: 'email', name: 'email', autocomplete: 'email', required: '', maxlength: 254, value: emailValue });
+    const password = mode === 'reset' ? null : h('input', {
+      type: 'password', name: 'password', autocomplete: mode === 'signup' ? 'new-password' : 'current-password',
+      minlength: mode === 'signup' ? 8 : 1, maxlength: 128, required: ''
+    });
+    const status = h('p', { class: 'account-status', role: 'status', 'aria-live': 'polite' });
+    const submit = h('button', { class: 'primary', type: 'submit' }, mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Send reset email' : 'Sign in');
+    const form = h('form', { onsubmit: async e => {
+      e.preventDefault();
+      const cleanEmail = email.value.trim();
+      emailValue = cleanEmail;
+      submit.disabled = true;
+      status.className = 'account-status';
+      status.textContent = mode === 'reset' ? 'Sending password reset email…' : 'Signing in securely…';
+      try {
+        const sdk = await getFirebaseAuth();
+        if (mode === 'signup') {
+          const result = await sdk.createUserWithEmailAndPassword(sdk.auth, cleanEmail, password.value);
+          await sdk.sendEmailVerification(result.user);
+          status.textContent = 'Account created. Check your email to verify your address.';
+        } else if (mode === 'reset') {
+          await sdk.sendPasswordResetEmail(sdk.auth, cleanEmail);
+          status.textContent = 'If an account matches this address, a password reset email has been sent.';
+        } else {
+          await sdk.signInWithEmailAndPassword(sdk.auth, cleanEmail, password.value);
+          status.textContent = 'Signed in successfully.';
+        }
+        status.classList.add('success');
+      } catch (error) {
+        status.textContent = firebaseError(error);
+        status.classList.add('error');
+      } finally {
+        submit.disabled = false;
+      }
+    } }, h('label', {}, 'Email address', email),
+      password ? h('label', {}, mode === 'signup' ? 'Password (at least 8 characters)' : 'Password', password) : [],
+      h('div', { class: 'account-actions' }, submit));
+    const switchLabel = mode === 'signup' ? 'Already have an account? Sign in' : 'Need an account? Create one';
+    const switchButton = h('button', { type: 'button', class: 'account-switch', onclick: () => {
+      emailValue = email.value.trim();
+      mode = mode === 'signup' ? 'signin' : 'signup';
+      draw();
+    } }, switchLabel);
+    const resetButton = mode === 'signin' ? h('button', { type: 'button', class: 'account-switch', onclick: () => {
+      emailValue = email.value.trim();
+      mode = 'reset';
+      draw();
+    } }, 'Forgot password?') : [];
+    const backButton = mode === 'reset' ? h('button', { type: 'button', class: 'account-switch', onclick: () => {
+      emailValue = email.value.trim();
+      mode = 'signin';
+      draw();
+    } }, 'Back to sign in') : [];
+    panel.append(h('h2', {}, heading), form, h('div', { class: 'account-actions' }, mode === 'reset' ? backButton : [switchButton, resetButton]), status);
+  };
+  draw();
+}
+async function accountPage() {
+  main.append(h('h1', {}, 'Email account'),
+    h('p', { class: 'muted' }, 'Sign in securely with your email and password. No GitHub sign-in is used.'),
+    h('section', { class: 'panel account-panel', 'aria-live': 'polite' }));
+  renderAccountView();
+  if (!firebaseConfig()) {
+    accountStatus('Email sign-in is not configured. Add your Firebase Web App settings to firebase-config.js.');
+    return;
+  }
+  accountStatus('Checking email sign-in…');
+  try {
+    const sdk = await getFirebaseAuth();
+    await sdk.auth.authStateReady();
+    authUser = sdk.auth.currentUser;
+    updateAccountLink();
+    renderAccountView();
+  } catch (error) {
+    accountStatus(firebaseError(error), 'error');
+  }
+}
 async function copy(text, btn) {
   try {
     await navigator.clipboard.writeText(text);
@@ -362,13 +543,16 @@ function contact() {
     } }, h('label', {}, 'Your message', text), submit, status));
 }
 const HUBS = [...new Set(tools.map(t => t.hub))];
-$('#nav').append(h('a', { href: '#/' }, 'Home'), ...HUBS.map(n => h('a', { href: '#/hub/' + n }, n)), h('a', { href: '#/dashboard' }, 'Dashboard'));
+$('#nav').append(h('a', { href: '#/' }, 'Home'), ...HUBS.map(n => h('a', { href: '#/hub/' + n }, n)),
+h('a', { href: '#/dashboard' }, 'Dashboard'), h('a', { class: 'account-nav-link', href: '#/account' }, 'Email sign in'));
+updateAccountLink();
 function route() {
   const [, page = '', id = ''] = location.hash.split('/');
   main.replaceChildren();
   const t = tools.find(x => x.id === id);
   if (!page) home();
   else if (page === 'dashboard') dashboard();
+  else if (page === 'account') accountPage();
   else if (page === 'hub' && HUBS.includes(id)) main.append(h('h1', {}, id + ' Hub'), grid(tools.filter(x => x.hub === id)));
   else if (page === 'tool' && t) toolPage(t);
   else if (id === 'contact') contact();
@@ -390,7 +574,7 @@ function route() {
   $('meta[property="og:title"]').setAttribute('content', title);
   $('meta[property="og:description"]').setAttribute('content', description.slice(0, 160));
   const activeHub = t?.hub || (page === 'hub' ? id : '');
-  const activeHref = page === 'dashboard' ? '#/dashboard' : activeHub ? '#/hub/' + activeHub : !page ? '#/' : '';
+  const activeHref = page === 'dashboard' ? '#/dashboard' : page === 'account' ? '#/account' : activeHub ? '#/hub/' + activeHub : !page ? '#/' : '';
   $('#nav').querySelectorAll('a').forEach(link => {
     if (link.getAttribute('href') === activeHref) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
