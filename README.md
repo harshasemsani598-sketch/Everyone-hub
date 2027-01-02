@@ -44,6 +44,9 @@ Firebase Web API keys identify the project but do not replace Firebase Security 
 3. Choose "Deploy from a branch", then `main` and `/ (root)`, and save.
 4. Open the address GitHub shows after the deployment completes.
 
+## Custom domain: everyhub.com
+The `CNAME` file configures the GitHub Pages deployment to use `everyhub.com`. In the domain registrar's DNS settings, point the apex (`@`) to GitHub Pages with A records `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, and `185.199.111.153`. Optionally add the matching IPv6 AAAA records from GitHub's Pages documentation. Remove conflicting A/AAAA/parking records. DNS changes can take up to 24 hours to propagate. After GitHub verifies the domain and DNS is active, enable **Enforce HTTPS** in Settings → Pages. Do not enable it before HTTPS is available.
+
 ## What needs a backend (not included)
 - Live AI, translation and AI responses: a secure backend endpoint with provider keys stored as secrets, input validation, rate limiting, and site-restricted CORS. The current prompt builder prepares text for an AI service you choose; it does not call one.
 - Public community: authenticated accounts, a database, server-side moderation, reporting, blocking and rate limits. The current discussion board is private to the current browser.
