@@ -29,11 +29,7 @@ jobs:
       - name: Upload website files
         uses: actions/upload-pages-artifact@v3
         with:
-          path: |
-            index.html
-            style.css
-            script.js
-            firebase-config.js
+          path: .
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4
